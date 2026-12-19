@@ -1,6 +1,8 @@
+import psutil
 from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import QLabel, QMainWindow, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 from podatki import readProcesses, koncajProces
+from winapi import pomnilnik, casDelovanja
 
 STOLPCI = ['PID', 'Ime', 'Uporabnik', 'Stanje', 'CPU %', 'Pomnilnik (MB)']
 KLJUCI = ['pid', 'ime', 'uporabnik', 'stanje', 'cpu', 'pomnilnik']
@@ -51,6 +53,8 @@ class Window(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.osvezi) 
         self.timer.start(1000)
+        self.timer.timeout.connect(self.osveziGlavo)
+        self.osveziGlavo()
 
         self.tabela.horizontalHeader().sectionClicked.connect(self.klikStolpec)
         self.iskanje.textChanged.connect(lambda: self.prikazi(self.procesi))
@@ -114,3 +118,11 @@ class Window(QMainWindow):
             self.osvezi()
             if(napaka is not None):
                 QMessageBox.warning(self, "Napaka", napaka)
+
+
+                
+    def osveziGlavo(self):
+        cpu = psutil.cpu_percent() #v glavni niti, ker psutil hrani prejšnjo meritev za vsako nit posebej
+        zasedeno, skupno, odstotek = pomnilnik()
+        ure, minute = casDelovanja()
+        self.glava.setText(f"CPU: {cpu:.1f} %   Pomnilnik: {zasedeno:.1f} / {skupno:.1f} GB ({odstotek} %)   Čas delovanja: {ure} h {minute} min")
