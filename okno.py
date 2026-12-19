@@ -1,8 +1,9 @@
 import psutil
 from PySide6.QtCore import QThread, QTimer, Signal
-from PySide6.QtWidgets import QLabel, QMainWindow, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QMainWindow, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 from podatki import readProcesses, koncajProces
 from winapi import pomnilnik, casDelovanja
+from graf import Graf
 
 STOLPCI = ['PID', 'Ime', 'Uporabnik', 'Stanje', 'CPU %', 'Pomnilnik (MB)']
 KLJUCI = ['pid', 'ime', 'uporabnik', 'stanje', 'cpu', 'pomnilnik']
@@ -32,6 +33,7 @@ class Window(QMainWindow):
         self.tabela.verticalHeader().hide()
         self.tabela.setAutoScroll(False) #da tabela ob osvežitvi ne skoči k izbrani vrstici
 
+        self.graf = Graf()
         self.glava = QLabel()
 
         self.iskanje = QLineEdit()
@@ -39,12 +41,21 @@ class Window(QMainWindow):
 
         self.gumbKoncaj = QPushButton('Končaj proces')
         self.gumbKoncaj.clicked.connect(self.klikKoncaj)
+        self.gumbZamrzni = QPushButton('Zamrzni / nadaljuj')
+        self.gumbPrioriteta = QPushButton('Spremeni prioriteto')
+
+        gumbi = QHBoxLayout() #gumbi v eni vrstici
+        gumbi.addWidget(self.gumbZamrzni)
+        gumbi.addWidget(self.gumbPrioriteta)
+        gumbi.addWidget(self.gumbKoncaj)
+
         vsebina = QWidget()
         postavitev = QVBoxLayout(vsebina)
         postavitev.addWidget(self.glava)
+        postavitev.addWidget(self.graf)
         postavitev.addWidget(self.iskanje)
         postavitev.addWidget(self.tabela)
-        postavitev.addWidget(self.gumbKoncaj)
+        postavitev.addLayout(gumbi)
         self.setCentralWidget(vsebina)
 
         self.nit = BeriProcese() #self, da nit ne izgine, ko se metoda konča
@@ -119,10 +130,9 @@ class Window(QMainWindow):
             if(napaka is not None):
                 QMessageBox.warning(self, "Napaka", napaka)
 
-
-                
     def osveziGlavo(self):
-        cpu = psutil.cpu_percent() #v glavni niti, ker psutil hrani prejšnjo meritev za vsako nit posebej
+        cpu = psutil.cpu_percent() 
         zasedeno, skupno, odstotek = pomnilnik()
         ure, minute = casDelovanja()
         self.glava.setText(f"CPU: {cpu:.1f} %   Pomnilnik: {zasedeno:.1f} / {skupno:.1f} GB ({odstotek} %)   Čas delovanja: {ure} h {minute} min")
+        self.graf.dodaj(cpu, odstotek)
