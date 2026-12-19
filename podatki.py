@@ -7,16 +7,15 @@ shranjeni={}
 def readProcesses():
     procesi = []
     alive = set()
-    for proc in psutil.process_iter(['pid','name','username','status','memory_info']): #vrne psutil.Process
+    for proc in psutil.process_iter(['pid','name','username','status','memory_info','cpu_percent']): #vrne psutil.Process
         pid = proc.info['pid']
         if(pid == 0): # drugace kaze  system idle process
             continue
         if pid not in shranjeni or proc != shranjeni[pid]: #isti pid lahko dobi nov proces
             shranjeni[pid] = proc
-        try:
-            cpu = shranjeni[pid].cpu_percent(interval=None)/psutil.cpu_count() 
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
+        if proc.info['cpu_percent'] is None:
             continue
+        cpu = proc.info['cpu_percent']/psutil.cpu_count()
         alive.add(pid)
         proces={
             'pid': pid,
