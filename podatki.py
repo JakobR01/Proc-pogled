@@ -1,7 +1,6 @@
 import psutil
-import time
 
-#procese hranimo med klici, da cpu_percent dobi drugo meritev
+#shranimo procese, da lahko izračunamo cpu in za prikaz
 shranjeni={}
 
 #vrne seznam procesov: pid, ime, uporabnik, stanje, pomnilnik, cpu
@@ -10,10 +9,12 @@ def readProcesses():
     alive = set()
     for proc in psutil.process_iter(['pid','name','username','status','memory_info']): #vrne psutil.Process
         pid = proc.info['pid']
+        if(pid == 0): # drugace kaze  system idle process
+            continue
         if pid not in shranjeni or proc != shranjeni[pid]: #isti pid lahko dobi nov proces
             shranjeni[pid] = proc
         try:
-            cpu = shranjeni[pid].cpu_percent(interval=None)/psutil.cpu_count() #prvi klic vrne 0
+            cpu = shranjeni[pid].cpu_percent(interval=None)/psutil.cpu_count() 
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
         alive.add(pid)
@@ -25,7 +26,7 @@ def readProcesses():
             'pomnilnik': proc.info['memory_info'],
             'cpu': cpu
         }
-        if proces['uporabnik'] is None: #sistemski procesi nam ne dajo uporabnika
+        if proces['uporabnik'] is None:
             proces['uporabnik'] = '—'
         if proces['pomnilnik'] is not None:
             proces['pomnilnik'] = proces['pomnilnik'].rss / 1024 / 1024 #pretvori v MB
@@ -34,10 +35,3 @@ def readProcesses():
         if pid not in alive:
             del shranjeni[pid]
     return procesi
-
-
-if __name__ == "__main__":
-    readProcesses()
-    time.sleep(1)
-    for proces in sorted(readProcesses(), key=lambda p: p['cpu'], reverse=True)[:10]:
-        print(proces)
