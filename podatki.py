@@ -34,3 +34,14 @@ def readProcesses():
         if pid not in alive:
             del shranjeni[pid]
     return procesi
+
+
+#vrne None, če uspe, sicer besedilo napake
+def koncajProces(pid):
+    try:
+        shranjeni[pid].terminate()
+        return None
+    except (KeyError, psutil.NoSuchProcess):
+        return "Proces se je že končal"
+    except psutil.AccessDenied:
+        return "Nimam dovoljenja za končanje procesa"

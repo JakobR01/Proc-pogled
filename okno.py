@@ -1,9 +1,9 @@
 from PySide6.QtCore import QThread, QTimer, Signal
-from PySide6.QtWidgets import QMainWindow, QLineEdit, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
-from podatki import readProcesses
+from PySide6.QtWidgets import QLabel, QMainWindow, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from podatki import readProcesses, koncajProces
 
 STOLPCI = ['PID', 'Ime', 'Uporabnik', 'Stanje', 'CPU %', 'Pomnilnik (MB)']
-
+KLJUCI = ['pid', 'ime', 'uporabnik', 'stanje', 'cpu', 'pomnilnik']
 
 class BeriProcese(QThread):
     prebrano = Signal(list)
@@ -15,6 +15,11 @@ class BeriProcese(QThread):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
+
+        self.procesi = []
+        self.stolpec=4
+        self.padajoce = True
+
         self.setWindowTitle('Procmon - pregled procesov')
         self.resize(900, 600)
 
@@ -25,13 +30,19 @@ class Window(QMainWindow):
         self.tabela.verticalHeader().hide()
         self.tabela.setAutoScroll(False) #da tabela ob osvežitvi ne skoči k izbrani vrstici
 
+        self.glava = QLabel()
+
         self.iskanje = QLineEdit()
         self.iskanje.setPlaceholderText('Išči po imenu ...')
 
+        self.gumbKoncaj = QPushButton('Končaj proces')
+        self.gumbKoncaj.clicked.connect(self.klikKoncaj)
         vsebina = QWidget()
         postavitev = QVBoxLayout(vsebina)
+        postavitev.addWidget(self.glava)
         postavitev.addWidget(self.iskanje)
         postavitev.addWidget(self.tabela)
+        postavitev.addWidget(self.gumbKoncaj)
         self.setCentralWidget(vsebina)
 
         self.nit = BeriProcese() #self, da nit ne izgine, ko se metoda konča
@@ -41,7 +52,21 @@ class Window(QMainWindow):
         self.timer.timeout.connect(self.osvezi) 
         self.timer.start(1000)
 
+        self.tabela.horizontalHeader().sectionClicked.connect(self.klikStolpec)
+        self.iskanje.textChanged.connect(lambda: self.prikazi(self.procesi))
+
     def prikazi(self, procesi):
+        self.procesi=procesi
+        procesi = [p for p in procesi if self.iskanje.text().lower() in p['ime'].lower()]
+        def kljuc(p):
+            vrednost = p[KLJUCI[self.stolpec]]
+            if vrednost is None: #None se ne da primerjati s številom
+                return -1
+            if isinstance(vrednost, str):
+                return vrednost.lower()
+            return vrednost
+        procesi.sort(key=kljuc, reverse=self.padajoce) 
+
         pidSelected = self.tabela.currentRow()
         if(pidSelected >= 0):
             pidSelected = int(self.tabela.item(pidSelected, 0).text())
@@ -67,3 +92,25 @@ class Window(QMainWindow):
         self.timer.stop()
         self.nit.wait() 
         event.accept()
+
+    def klikStolpec(self,stolpec):
+        if(self.stolpec==stolpec):
+            self.padajoce = not self.padajoce
+        else:
+            self.stolpec = stolpec
+            self.padajoce = False
+        self.prikazi(self.procesi)
+
+    def klikKoncaj(self):
+        izbran = self.tabela.currentRow()
+        if(izbran<0):
+            QMessageBox.warning(self, "Napaka", "Izberi proces, ki ga želiš končati")
+            return
+        pid = int(self.tabela.item(izbran, 0).text())
+        ime = self.tabela.item(izbran, 1).text()
+        odgovor = QMessageBox.question(self, "Končaj proces", f"Ali želiš končati proces {ime} (PID {pid})?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        if(odgovor==QMessageBox.StandardButton.Yes):
+            napaka = koncajProces(pid)
+            self.osvezi()
+            if(napaka is not None):
+                QMessageBox.warning(self, "Napaka", napaka)
