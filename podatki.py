@@ -104,3 +104,23 @@ def nastaviPrioriteto(pid, prior):
         return "Proces se je že končal"
     except psutil.AccessDenied:
         return "Nimam dovoljenja za nastavitev prioritete procesa"
+
+#vrne slovar s podrobnostmi ali None, če jih ne moremo prebrati
+def preberiPodrobnosti(pid):
+    try:
+        proc = shranjeni[pid]
+        try:
+            ukaz = ' '.join(proc.cmdline())
+        except psutil.AccessDenied: #svoj try, da ostale podatke vseeno pokažemo
+            ukaz = 'Nimam dovoljenja'
+        return {
+            'pid': pid,
+            'ppid': proc.ppid(),
+            'zagon': proc.create_time(),
+            'stNiti': proc.num_threads(),
+            'pot': proc.exe(),
+            'ukaz': ukaz,
+            'prioriteta': trenutnaPrioriteta(pid)
+        }
+    except (KeyError, psutil.NoSuchProcess, psutil.AccessDenied):
+        return None

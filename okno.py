@@ -1,8 +1,9 @@
+from datetime import datetime
 import psutil
 from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QMainWindow, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
-from podatki import readProcesses, koncajProces, zamrzniProces, nastaviPrioriteto, trenutnaPrioriteta, PRIORITETE
+from podatki import readProcesses, koncajProces, zamrzniProces, nastaviPrioriteto, trenutnaPrioriteta, PRIORITETE, preberiPodrobnosti
 from winapi import pomnilnik, casDelovanja
 from graf import Graf
 
@@ -83,6 +84,8 @@ class Window(QMainWindow):
         self.nit = BeriProcese() #self, da nit ne izgine, ko se metoda konča
         self.nit.prebrano.connect(self.opozoriNadPragom) #pred prikazi, da barva ne zamuja
         self.nit.prebrano.connect(self.prikazi)
+        self.pidPodrobnosti=-1
+        self.tabela.cellClicked.connect(lambda : self.osveziPodrobnosti())
         self.osvezi()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.osvezi) 
@@ -125,6 +128,7 @@ class Window(QMainWindow):
                 self.tabela.selectRow(i)
         if pidSelected not in [p['pid'] for p in procesi]: #izbrani se je končal, da ne ostane izbran drug proces
             self.tabela.setCurrentCell(-1, -1)
+        self.osveziPodrobnosti()
 
     def osvezi(self):
         if not self.nit.isRunning(): #naenkrat samo eno branje, ker vsa uporabljajo isti slovar shranjeni
@@ -188,7 +192,8 @@ class Window(QMainWindow):
         nova, ok = QInputDialog.getItem(self, "Spremeni prioriteto", f"Trenutna prioriteta procesa {ime} (PID {pid}): {trenutna or '—'}", moznosti, zacetna, False)
         if(ok):
             napaka = nastaviPrioriteto(pid, nova)
-            self.osvezi()
+            self.pidPodrobnosti = -1 #da se nova prioriteta pokaže v podrobnostih
+            self.osveziPodrobnosti()
             if(napaka is not None):
                 QMessageBox.warning(self, "Napaka", napaka)
 
@@ -203,3 +208,27 @@ class Window(QMainWindow):
             self.statusBar().showMessage("Visoka poraba CPU: " + ", ".join(opozorila)) #ne pojavno okno, ker bi se odpiralo vsako sekundo
         else:
             self.statusBar().clearMessage()
+
+    def osveziPodrobnosti(self):
+        izbran = self.tabela.currentRow()
+        pid = int(self.tabela.item(izbran, 0).text()) if izbran >= 0 else -1
+        if(pid == self.pidPodrobnosti): #isti proces pustimo, ker setPlainText vrne drsnik na vrh
+            return
+        self.pidPodrobnosti = pid
+        if(pid < 0):
+            self.podrobnosti.clear()
+            return
+        p = preberiPodrobnosti(pid)
+        if(p is None):
+            self.podrobnosti.setPlainText("Podrobnosti ni mogoče prebrati")
+            return
+        zagon = datetime.fromtimestamp(p['zagon']).strftime('%d. %m. %Y %H:%M:%S') if p['zagon'] else '—' #System (PID 4) nima časa začetka
+        self.podrobnosti.setPlainText(
+            f"PID: {p['pid']}\n"
+            f"PID starša: {p['ppid']}\n"
+            f"Začetek: {zagon}\n"
+            f"Število niti: {p['stNiti']}\n"
+            f"Prioriteta: {p['prioriteta'] or '—'}\n\n"
+            f"Pot:\n{p['pot'] or '—'}\n\n"
+            f"Ukazna vrstica:\n{p['ukaz'] or '—'}"
+        )
