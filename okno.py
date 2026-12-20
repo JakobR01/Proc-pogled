@@ -1,7 +1,8 @@
 import psutil
 from PySide6.QtCore import QThread, QTimer, Signal
-from PySide6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QMainWindow, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
-from podatki import readProcesses, koncajProces
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QMainWindow, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from podatki import readProcesses, koncajProces, zamrzniProces, nastaviPrioriteto, trenutnaPrioriteta, PRIORITETE
 from winapi import pomnilnik, casDelovanja
 from graf import Graf
 
@@ -24,7 +25,7 @@ class Window(QMainWindow):
         self.padajoce = True
 
         self.setWindowTitle('Procmon - pregled procesov')
-        self.resize(900, 600)
+        self.resize(1100, 700)
 
         self.tabela = QTableWidget(0, len(STOLPCI))
         self.tabela.setHorizontalHeaderLabels(STOLPCI)
@@ -39,10 +40,31 @@ class Window(QMainWindow):
         self.iskanje = QLineEdit()
         self.iskanje.setPlaceholderText('Išči po imenu ...')
 
+        self.nadPragom={}
+        self.prag = QSpinBox() #nad tem odstotkom CPU opozorimo
+        self.prag.setRange(1, 100)
+        self.prag.setValue(5)
+        self.prag.setPrefix('Opozori nad ')
+        self.prag.setSuffix(' % CPU')
+
+        vrsticaIskanje = QHBoxLayout()
+        vrsticaIskanje.addWidget(self.iskanje)
+        vrsticaIskanje.addWidget(self.prag)
+
+        self.podrobnosti = QPlainTextEdit()
+        self.podrobnosti.setReadOnly(True)
+        self.podrobnosti.setPlaceholderText('Izberi proces ...')
+
+        sredina = QHBoxLayout()
+        sredina.addWidget(self.tabela, 2) #tabela dobi dve tretjini širine
+        sredina.addWidget(self.podrobnosti, 1)
+
         self.gumbKoncaj = QPushButton('Končaj proces')
         self.gumbKoncaj.clicked.connect(self.klikKoncaj)
         self.gumbZamrzni = QPushButton('Zamrzni / nadaljuj')
+        self.gumbZamrzni.clicked.connect(self.klikZamrzni)
         self.gumbPrioriteta = QPushButton('Spremeni prioriteto')
+        self.gumbPrioriteta.clicked.connect(self.klikPrioriteta)
 
         gumbi = QHBoxLayout() #gumbi v eni vrstici
         gumbi.addWidget(self.gumbZamrzni)
@@ -53,12 +75,13 @@ class Window(QMainWindow):
         postavitev = QVBoxLayout(vsebina)
         postavitev.addWidget(self.glava)
         postavitev.addWidget(self.graf)
-        postavitev.addWidget(self.iskanje)
-        postavitev.addWidget(self.tabela)
+        postavitev.addLayout(vrsticaIskanje)
+        postavitev.addLayout(sredina)
         postavitev.addLayout(gumbi)
         self.setCentralWidget(vsebina)
 
         self.nit = BeriProcese() #self, da nit ne izgine, ko se metoda konča
+        self.nit.prebrano.connect(self.opozoriNadPragom) #pred prikazi, da barva ne zamuja
         self.nit.prebrano.connect(self.prikazi)
         self.osvezi()
         self.timer = QTimer(self)
@@ -94,6 +117,10 @@ class Window(QMainWindow):
             self.tabela.setItem(i, 4, QTableWidgetItem(f"{proces['cpu']:.1f}"))
             pomnilnik = '—' if proces['pomnilnik'] is None else f"{proces['pomnilnik']:.1f}"
             self.tabela.setItem(i, 5, QTableWidgetItem(pomnilnik))
+            if(self.nadPragom.get(proces['pid'], 0) >= 3):
+                for j in range(len(STOLPCI)):
+                    self.tabela.item(i, j).setBackground(QColor('#8b1e1e'))
+                    self.tabela.item(i, j).setForeground(QColor('white'))
             if(pidSelected == proces['pid']):
                 self.tabela.selectRow(i)
         if pidSelected not in [p['pid'] for p in procesi]: #izbrani se je končal, da ne ostane izbran drug proces
@@ -136,3 +163,43 @@ class Window(QMainWindow):
         ure, minute = casDelovanja()
         self.glava.setText(f"CPU: {cpu:.1f} %   Pomnilnik: {zasedeno:.1f} / {skupno:.1f} GB ({odstotek} %)   Čas delovanja: {ure} h {minute} min")
         self.graf.dodaj(cpu, odstotek)
+
+    def klikZamrzni(self):
+        izbran = self.tabela.currentRow()
+        if(izbran<0):
+            QMessageBox.warning(self, "Napaka", "Izberi proces, ki ga želiš zamrzniti/nadaljevati")
+            return
+        pid = int(self.tabela.item(izbran, 0).text())
+        napaka = zamrzniProces(pid)
+        self.osvezi()
+        if(napaka is not None):
+            QMessageBox.warning(self, "Napaka", napaka)
+
+    def klikPrioriteta(self):
+        izbran = self.tabela.currentRow()
+        if(izbran<0):
+            QMessageBox.warning(self, "Napaka", "Izberi proces, ki mu želiš spremeniti prioriteto")
+            return
+        pid = int(self.tabela.item(izbran, 0).text())
+        ime = self.tabela.item(izbran, 1).text()
+        trenutna = trenutnaPrioriteta(pid)
+        moznosti = list(PRIORITETE)
+        zacetna = moznosti.index(trenutna) if trenutna is not None else 2 #2 je Normalna
+        nova, ok = QInputDialog.getItem(self, "Spremeni prioriteto", f"Trenutna prioriteta procesa {ime} (PID {pid}): {trenutna or '—'}", moznosti, zacetna, False)
+        if(ok):
+            napaka = nastaviPrioriteto(pid, nova)
+            self.osvezi()
+            if(napaka is not None):
+                QMessageBox.warning(self, "Napaka", napaka)
+
+    def opozoriNadPragom(self, procesi):
+        stevci = {} #nov slovar, da kdor pade pod prag ali se konča, izpade
+        for p in procesi:
+            if(p['cpu'] > self.prag.value()):
+                stevci[p['pid']] = self.nadPragom.get(p['pid'], 0) + 1 #prejšnja vrednost je v starem slovarju
+        self.nadPragom = stevci
+        opozorila = [f"{p['ime']} ({p['cpu']:.1f} %)" for p in procesi if stevci.get(p['pid'], 0) >= 3]
+        if(opozorila):
+            self.statusBar().showMessage("Visoka poraba CPU: " + ", ".join(opozorila)) #ne pojavno okno, ker bi se odpiralo vsako sekundo
+        else:
+            self.statusBar().clearMessage()

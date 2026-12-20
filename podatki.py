@@ -1,13 +1,22 @@
+import os
+
 import psutil
 
 #shranimo procese, da lahko izračunamo cpu in za prikaz
 shranjeni={}
+stanja={} #pid -> zadnje prebrano stanje
+meritev=0
 
 #vrne seznam procesov: pid, ime, uporabnik, stanje, pomnilnik, cpu
 def readProcesses():
+    global meritev
+    podatki = ['pid','name','username','memory_info','cpu_percent']
+    if(meritev % 5 == 0): #stanje je najpočasnejše, zato ga beremo le vsakič petič
+        podatki.append('status')
+    meritev += 1
     procesi = []
     alive = set()
-    for proc in psutil.process_iter(['pid','name','username','status','memory_info','cpu_percent']): #vrne psutil.Process
+    for proc in psutil.process_iter(podatki): #vrne psutil.Process
         pid = proc.info['pid']
         if(pid == 0): # drugace kaze  system idle process
             continue
@@ -17,11 +26,13 @@ def readProcesses():
             continue
         cpu = proc.info['cpu_percent']/psutil.cpu_count()
         alive.add(pid)
+        if 'status' in proc.info:
+            stanja[pid] = proc.info['status']
         proces={
             'pid': pid,
             'ime': proc.info['name'],
             'uporabnik': proc.info['username'],
-            'stanje': proc.info['status'],
+            'stanje': stanja.get(pid, '—'), #nov proces ga dobi ob naslednjem branju stanja
             'pomnilnik': proc.info['memory_info'],
             'cpu': cpu
         }
@@ -33,10 +44,12 @@ def readProcesses():
     for pid in list(shranjeni): #list, ker med sprehodom brišemo
         if pid not in alive:
             del shranjeni[pid]
+            stanja.pop(pid, None)
     return procesi
 
 
-#vrne None, če uspe, sicer besedilo napake
+
+#vrne None, če uspe, drugače besedilo napake
 def koncajProces(pid):
     try:
         shranjeni[pid].terminate()
@@ -45,3 +58,49 @@ def koncajProces(pid):
         return "Proces se je že končal"
     except psutil.AccessDenied:
         return "Nimam dovoljenja za končanje procesa"
+
+def zamrzniProces(pid):
+    if(pid == os.getpid()): #sami sebe ne bi mogli več odmrzniti
+        return "Nadzornik ne more zamrzniti samega sebe"
+    try:
+        proc = shranjeni[pid]
+        if(proc.status() == psutil.STATUS_STOPPED): #sveže stanje, ker Windows zamrznitve šteje
+            proc.resume()
+        else:
+            proc.suspend()
+        stanja[pid] = proc.status() #da se sprememba pokaže takoj
+        return None
+    except (KeyError, psutil.NoSuchProcess):
+        return "Proces se je že končal"
+    except psutil.AccessDenied:
+        return "Nimam dovoljenja za zamrznitev procesa"
+
+
+PRIORITETE = {
+    "Nizka": psutil.IDLE_PRIORITY_CLASS,
+    "Pod normalno": psutil.BELOW_NORMAL_PRIORITY_CLASS,
+    "Normalna": psutil.NORMAL_PRIORITY_CLASS,
+    "Nad normalno": psutil.ABOVE_NORMAL_PRIORITY_CLASS,
+    "Visoka": psutil.HIGH_PRIORITY_CLASS
+}
+
+#vrne ime trenutne prioritete ali None, če je ne moremo prebrati
+def trenutnaPrioriteta(pid):
+    try:
+        razred = shranjeni[pid].nice()
+    except (KeyError, psutil.NoSuchProcess, psutil.AccessDenied):
+        return None
+    for ime, vrednost in PRIORITETE.items():
+        if(vrednost == razred):
+            return ime
+    return None
+
+
+def nastaviPrioriteto(pid, prior):
+    try:
+        shranjeni[pid].nice(PRIORITETE[prior])
+        return None
+    except (KeyError, psutil.NoSuchProcess):
+        return "Proces se je že končal"
+    except psutil.AccessDenied:
+        return "Nimam dovoljenja za nastavitev prioritete procesa"
