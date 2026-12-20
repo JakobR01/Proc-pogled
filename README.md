@@ -8,8 +8,8 @@ Monitor procesov za Windows, napisan v Pythonu s PySide6. Semestrski projekt pri
 - tabela procesov (PID, ime, uporabnik, stanje, CPU %, pomnilnik), ki se osvežuje vsako sekundo
 - razvrščanje s klikom na stolpec in iskanje po imenu
 - končanje, zamrznitev in nadaljevanje procesa ter sprememba prioritete
-- glava s skupno porabo CPU in pomnilnika ter časom delovanja
-- graf CPU in pomnilnika za zadnjih 60 meritev
+- glava s skupno porabo CPU, GPU in pomnilnika ter časom delovanja
+- graf CPU, GPU in pomnilnika za zadnjih 60 meritev
 - opozorilo, ko je proces tri meritve zapored nad nastavljenim pragom CPU
 - podrobnosti izbranega procesa (starš, začetek, število niti, pot, ukazna vrstica)
 

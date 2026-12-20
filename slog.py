@@ -6,6 +6,7 @@ BESEDILO = '#e4e6eb'
 SIVA = '#8b919e'
 MODRA = '#4fa3ff'
 VIJOLICNA = '#b98cff'
+ORANZNA = '#ffb454'
 RDECA = '#e5534b'
 
 SLOG = f'''

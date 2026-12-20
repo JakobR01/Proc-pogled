@@ -4,7 +4,7 @@ from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMainWindow, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 from podatki import readProcesses, koncajProces, zamrzniProces, nastaviPrioriteto, trenutnaPrioriteta, PRIORITETE, preberiPodrobnosti
-from winapi import pomnilnik, casDelovanja
+from winapi import pomnilnik, casDelovanja, porabaGpu
 from graf import Graf
 
 STOLPCI = ['PID', 'Ime', 'Uporabnik', 'Stanje', 'CPU %', 'Pomnilnik (MB)']
@@ -165,9 +165,10 @@ class Window(QMainWindow):
     def osveziGlavo(self):
         cpu = psutil.cpu_percent() 
         zasedeno, skupno, odstotek = pomnilnik()
+        gpu = porabaGpu()
         ure, minute = casDelovanja()
-        self.glava.setText(f"CPU: {cpu:.1f} %   Pomnilnik: {zasedeno:.1f} / {skupno:.1f} GB ({odstotek} %)   Čas delovanja: {ure} h {minute} min")
-        self.graf.dodaj(cpu, odstotek)
+        self.glava.setText(f"CPU: {cpu:.1f} %   GPU: {gpu:.1f} %   Pomnilnik: {zasedeno:.1f} / {skupno:.1f} GB ({odstotek} %)   Čas delovanja: {ure} h {minute} min")
+        self.graf.dodaj(cpu, odstotek, gpu)
 
     def klikZamrzni(self):
         izbran = self.tabela.currentRow()
