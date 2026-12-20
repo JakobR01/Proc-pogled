@@ -2,7 +2,6 @@
 
 Monitor procesov za Windows, napisan v Pythonu s PySide6. Semestrski projekt pri predmetu Operacijski sistemi (UM FERI).
 
-![Glavno okno](posnetek.png)
 
 ## Funkcije
 

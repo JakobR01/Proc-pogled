@@ -2,7 +2,7 @@ from datetime import datetime
 import psutil
 from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QMainWindow, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMainWindow, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 from podatki import readProcesses, koncajProces, zamrzniProces, nastaviPrioriteto, trenutnaPrioriteta, PRIORITETE, preberiPodrobnosti
 from winapi import pomnilnik, casDelovanja
 from graf import Graf
@@ -33,6 +33,7 @@ class Window(QMainWindow):
         self.tabela.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers) #podatke samo gledamo
         self.tabela.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows) #klik izbere celo vrstico
         self.tabela.verticalHeader().hide()
+        self.tabela.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch) #ime zapolni prazen prostor
         self.tabela.setAutoScroll(False) #da tabela ob osvežitvi ne skoči k izbrani vrstici
 
         self.graf = Graf()
