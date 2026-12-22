@@ -3,7 +3,7 @@ import psutil
 from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMainWindow, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
-from podatki import readProcesses, koncajProces, zamrzniProces, nastaviPrioriteto, trenutnaPrioriteta, PRIORITETE, preberiPodrobnosti
+from podatki import beriProcese, koncajProces, zamrzniProces, nastaviPrioriteto, trenutnaPrioriteta, PRIORITETE, preberiPodrobnosti
 from winapi import pomnilnik, casDelovanja, porabaGpu
 from graf import Graf
 
@@ -14,7 +14,7 @@ class BeriProcese(QThread):
     prebrano = Signal(list)
 
     def run(self):
-        self.prebrano.emit(readProcesses()) 
+        self.prebrano.emit(beriProcese()) 
 
 
 class Window(QMainWindow):
@@ -33,7 +33,7 @@ class Window(QMainWindow):
         self.tabela.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers) #podatke samo gledamo
         self.tabela.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows) #klik izbere celo vrstico
         self.tabela.verticalHeader().hide()
-        self.tabela.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch) #ime zapolni prazen prostor
+        self.tabela.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch) 
         self.tabela.setAutoScroll(False) #da tabela ob osvežitvi ne skoči k izbrani vrstici
 
         self.graf = Graf()
@@ -82,8 +82,8 @@ class Window(QMainWindow):
         postavitev.addLayout(gumbi)
         self.setCentralWidget(vsebina)
 
-        self.nit = BeriProcese() #self, da nit ne izgine, ko se metoda konča
-        self.nit.prebrano.connect(self.opozoriNadPragom) #pred prikazi, da barva ne zamuja
+        self.nit = BeriProcese() #nit drgac zgine ce ni self
+        self.nit.prebrano.connect(self.opozoriNadPragom)
         self.nit.prebrano.connect(self.prikazi)
         self.pidPodrobnosti=-1
         self.tabela.cellClicked.connect(lambda : self.osveziPodrobnosti())
@@ -131,8 +131,11 @@ class Window(QMainWindow):
             self.tabela.setCurrentCell(-1, -1)
         self.osveziPodrobnosti()
 
+
+
+
     def osvezi(self):
-        if not self.nit.isRunning(): #naenkrat samo eno branje, ker vsa uporabljajo isti slovar shranjeni
+        if not self.nit.isRunning(): #samo eno branje ker isti list!!
             self.nit.start()
 
     def closeEvent(self, event):
@@ -147,6 +150,11 @@ class Window(QMainWindow):
             self.stolpec = stolpec
             self.padajoce = False
         self.prikazi(self.procesi)
+
+
+
+
+
 
     def klikKoncaj(self):
         izbran = self.tabela.currentRow()
@@ -199,11 +207,13 @@ class Window(QMainWindow):
             if(napaka is not None):
                 QMessageBox.warning(self, "Napaka", napaka)
 
+
+
     def opozoriNadPragom(self, procesi):
-        stevci = {} #nov slovar, da kdor pade pod prag ali se konča, izpade
+        stevci = {}
         for p in procesi:
             if(p['cpu'] > self.prag.value()):
-                stevci[p['pid']] = self.nadPragom.get(p['pid'], 0) + 1 #prejšnja vrednost je v starem slovarju
+                stevci[p['pid']] = self.nadPragom.get(p['pid'], 0) + 1 #prejšnja vrednost 
         self.nadPragom = stevci
         opozorila = [f"{p['ime']} ({p['cpu']:.1f} %)" for p in procesi if stevci.get(p['pid'], 0) >= 3]
         if(opozorila):
@@ -214,7 +224,7 @@ class Window(QMainWindow):
     def osveziPodrobnosti(self):
         izbran = self.tabela.currentRow()
         pid = int(self.tabela.item(izbran, 0).text()) if izbran >= 0 else -1
-        if(pid == self.pidPodrobnosti): #isti proces pustimo, ker setPlainText vrne drsnik na vrh
+        if(pid == self.pidPodrobnosti): 
             return
         self.pidPodrobnosti = pid
         if(pid < 0):

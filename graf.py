@@ -23,6 +23,8 @@ class Graf(pg.PlotWidget):
             self.getAxis(os).setPen(ROB)
             self.getAxis(os).setTextPen(SIVA)
         legenda = self.addLegend(offset=(10, 5), colCount=3, labelTextColor=SIVA)
+
+        
         self.cpu = deque(maxlen=60)
         self.pomnilnik = deque(maxlen=60)
         self.gpu = deque(maxlen=60)
@@ -36,7 +38,7 @@ class Graf(pg.PlotWidget):
         self.cpu.append(cpu)
         self.pomnilnik.append(pomnilnik)
         self.gpu.append(gpu)
-        x = list(range(1 - len(self.cpu), 1)) #zadnja meritev je pri 0, starejše so levo
+        x = list(range(1 - len(self.cpu), 1))
         self.krivuljaCpu.setData(x, list(self.cpu))
         self.krivuljaPomnilnik.setData(x, list(self.pomnilnik))
         self.krivuljaGpu.setData(x, list(self.gpu))

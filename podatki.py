@@ -2,21 +2,20 @@ import os
 
 import psutil
 
-#shranimo procese, da lahko izračunamo cpu in za prikaz
-shranjeni={}
-stanja={} #pid -> zadnje prebrano stanje
+shranjeni={}#procesi za cpu
+stanja={} #pid stanje
 meritev=0
 
 #vrne seznam procesov: pid, ime, uporabnik, stanje, pomnilnik, cpu
-def readProcesses():
+def beriProcese():
     global meritev
     podatki = ['pid','name','username','memory_info','cpu_percent']
-    if(meritev % 5 == 0): #stanje je najpočasnejše, zato ga beremo le vsakič petič
+    if(meritev % 5 == 0): 
         podatki.append('status')
     meritev += 1
     procesi = []
     alive = set()
-    for proc in psutil.process_iter(podatki): #vrne psutil.Process
+    for proc in psutil.process_iter(podatki): 
         pid = proc.info['pid']
         if(pid == 0): # drugace kaze  system idle process
             continue
@@ -32,7 +31,7 @@ def readProcesses():
             'pid': pid,
             'ime': proc.info['name'],
             'uporabnik': proc.info['username'],
-            'stanje': stanja.get(pid, '—'), #nov proces ga dobi ob naslednjem branju stanja
+            'stanje': stanja.get(pid, '—'), #
             'pomnilnik': proc.info['memory_info'],
             'cpu': cpu
         }
@@ -41,7 +40,7 @@ def readProcesses():
         if proces['pomnilnik'] is not None:
             proces['pomnilnik'] = proces['pomnilnik'].rss / 1024 / 1024 #pretvori v MB
         procesi.append(proces)
-    for pid in list(shranjeni): #list, ker med sprehodom brišemo
+    for pid in list(shranjeni): 
         if pid not in alive:
             del shranjeni[pid]
             stanja.pop(pid, None)
@@ -64,7 +63,7 @@ def zamrzniProces(pid):
         return "Nadzornik ne more zamrzniti samega sebe"
     try:
         proc = shranjeni[pid]
-        if(proc.status() == psutil.STATUS_STOPPED): #sveže stanje, ker Windows zamrznitve šteje
+        if(proc.status() == psutil.STATUS_STOPPED):
             proc.resume()
         else:
             proc.suspend()
