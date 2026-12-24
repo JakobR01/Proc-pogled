@@ -1,13 +1,21 @@
+import os
+
 import psutil
 
-#shranimo procese, da lahko izračunamo cpu in za prikaz
-shranjeni={}
+shranjeni={}#procesi za cpu
+stanja={} #pid stanje
+meritev=0
 
 #vrne seznam procesov: pid, ime, uporabnik, stanje, pomnilnik, cpu
-def readProcesses():
+def beriProcese():
+    global meritev
+    podatki = ['pid','name','username','memory_info','cpu_percent']
+    if(meritev % 5 == 0): 
+        podatki.append('status')
+    meritev += 1
     procesi = []
     alive = set()
-    for proc in psutil.process_iter(['pid','name','username','status','memory_info','cpu_percent']): #vrne psutil.Process
+    for proc in psutil.process_iter(podatki): 
         pid = proc.info['pid']
         if(pid == 0): # drugace kaze  system idle process
             continue
@@ -17,11 +25,13 @@ def readProcesses():
             continue
         cpu = proc.info['cpu_percent']/psutil.cpu_count()
         alive.add(pid)
+        if 'status' in proc.info:
+            stanja[pid] = proc.info['status']
         proces={
             'pid': pid,
             'ime': proc.info['name'],
             'uporabnik': proc.info['username'],
-            'stanje': proc.info['status'],
+            'stanje': stanja.get(pid, '—'), #
             'pomnilnik': proc.info['memory_info'],
             'cpu': cpu
         }
@@ -30,13 +40,15 @@ def readProcesses():
         if proces['pomnilnik'] is not None:
             proces['pomnilnik'] = proces['pomnilnik'].rss / 1024 / 1024 #pretvori v MB
         procesi.append(proces)
-    for pid in list(shranjeni): #list, ker med sprehodom brišemo
+    for pid in list(shranjeni): 
         if pid not in alive:
             del shranjeni[pid]
+            stanja.pop(pid, None)
     return procesi
 
 
-#vrne None, če uspe, sicer besedilo napake
+
+#vrne None, če uspe, drugače besedilo napake
 def koncajProces(pid):
     try:
         shranjeni[pid].terminate()
@@ -45,3 +57,69 @@ def koncajProces(pid):
         return "Proces se je že končal"
     except psutil.AccessDenied:
         return "Nimam dovoljenja za končanje procesa"
+
+def zamrzniProces(pid):
+    if(pid == os.getpid()): #sami sebe ne bi mogli več odmrzniti
+        return "Nadzornik ne more zamrzniti samega sebe"
+    try:
+        proc = shranjeni[pid]
+        if(proc.status() == psutil.STATUS_STOPPED):
+            proc.resume()
+        else:
+            proc.suspend()
+        stanja[pid] = proc.status() #da se sprememba pokaže takoj
+        return None
+    except (KeyError, psutil.NoSuchProcess):
+        return "Proces se je že končal"
+    except psutil.AccessDenied:
+        return "Nimam dovoljenja za zamrznitev procesa"
+
+
+PRIORITETE = {
+    "Nizka": psutil.IDLE_PRIORITY_CLASS,
+    "Pod normalno": psutil.BELOW_NORMAL_PRIORITY_CLASS,
+    "Normalna": psutil.NORMAL_PRIORITY_CLASS,
+    "Nad normalno": psutil.ABOVE_NORMAL_PRIORITY_CLASS,
+    "Visoka": psutil.HIGH_PRIORITY_CLASS
+}
+
+#vrne ime trenutne prioritete ali None, če je ne moremo prebrati
+def trenutnaPrioriteta(pid):
+    try:
+        razred = shranjeni[pid].nice()
+    except (KeyError, psutil.NoSuchProcess, psutil.AccessDenied):
+        return None
+    for ime, vrednost in PRIORITETE.items():
+        if(vrednost == razred):
+            return ime
+    return None
+
+
+def nastaviPrioriteto(pid, prior):
+    try:
+        shranjeni[pid].nice(PRIORITETE[prior])
+        return None
+    except (KeyError, psutil.NoSuchProcess):
+        return "Proces se je že končal"
+    except psutil.AccessDenied:
+        return "Nimam dovoljenja za nastavitev prioritete procesa"
+
+#vrne slovar s podrobnostmi ali None, če jih ne moremo prebrati
+def preberiPodrobnosti(pid):
+    try:
+        proc = shranjeni[pid]
+        try:
+            ukaz = ' '.join(proc.cmdline())
+        except psutil.AccessDenied: #svoj try, da ostale podatke vseeno pokažemo
+            ukaz = 'Nimam dovoljenja'
+        return {
+            'pid': pid,
+            'ppid': proc.ppid(),
+            'zagon': proc.create_time(),
+            'stNiti': proc.num_threads(),
+            'pot': proc.exe(),
+            'ukaz': ukaz,
+            'prioriteta': trenutnaPrioriteta(pid)
+        }
+    except (KeyError, psutil.NoSuchProcess, psutil.AccessDenied):
+        return None
